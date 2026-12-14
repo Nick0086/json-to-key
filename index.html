@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MQTT certificate downloader</title>
+  <style>
+    body {
+      margin: 0;
+      color: #172b3a;
+      background: #f3f6f8;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    main {
+      max-width: 42rem;
+      margin: clamp(1rem, 6vw, 4rem) auto;
+      padding: clamp(1rem, 4vw, 2rem);
+      background: white;
+      border: 1px solid #dce4ea;
+      border-radius: 0.75rem;
+    }
+    h1 { margin: 0; line-height: 1.2; }
+    label { display: block; margin-bottom: 0.5rem; font-weight: 600; }
+    textarea {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 0.75rem;
+      border: 1px solid #718391;
+      border-radius: 0.35rem;
+      font: 0.875rem/1.5 ui-monospace, monospace;
+      resize: vertical;
+    }
+    .downloads { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    button {
+      padding: 0.55rem 0.8rem;
+      border: 1px solid transparent;
+      border-radius: 0.35rem;
+      color: white;
+      background: #164f78;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:enabled:hover { background: #103c5c; }
+    button:disabled { color: #495c69; background: #e8edf1; cursor: default; }
+    #status { min-height: 1.5em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>MQTT certificate downloader</h1>
+    <p id="instructions">Paste the full JSON body from a successful Postman enrollment. The response stays in this browser tab.</p>
+    <label for="response">Postman response JSON</label>
+    <textarea id="response" rows="10" spellcheck="false" autocomplete="off" aria-describedby="instructions"></textarea>
+    <p id="status" role="status"></p>
+    <div class="downloads">
+      <button type="button" data-field="root_ca" data-filename="root-ca.crt" disabled>Download root-ca.crt</button>
+      <button type="button" data-field="client_crt" data-filename="client.crt" disabled>Download client.crt</button>
+      <button type="button" data-field="client_key" data-filename="client.key" disabled>Download client.key</button>
+    </div>
+    <p>Save all three files in the same folder for MQTTX.</p>
+  </main>
+  <script>
+    const responseInput = document.querySelector('#response');
+    const feedback = document.querySelector('#status');
+    const buttons = [...document.querySelectorAll('[data-field]')];
+    let credentials = null;
+
+    function updateDownloads() {
+      credentials = null;
+      feedback.textContent = '';
+      const json = responseInput.value.trim();
+
+      if (json) {
+        try {
+          const response = JSON.parse(json);
+          const mqtt = response?.mqtt;
+
+          if (response?.status === 'SUCCESS' && buttons.every(({ dataset }) =>
+            typeof mqtt?.[dataset.field] === 'string' && mqtt[dataset.field].trim()
+          )) {
+            credentials = mqtt;
+            feedback.textContent = 'All three files are ready to download.';
+          } else {
+            feedback.textContent = 'Paste a successful enrollment response with all three certificate fields.';
+          }
+        } catch {
+          feedback.textContent = 'The response is not valid JSON. Copy the entire response body from Postman.';
+        }
+      }
+
+      for (const button of buttons) {
+        button.disabled = credentials === null;
+      }
+    }
+
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        const { field, filename } = button.dataset;
+        const file = new Blob([credentials[field]], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(file);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+    }
+
+    responseInput.addEventListener('input', updateDownloads);
+    updateDownloads();
+  </script>
+</body>
+</html>
